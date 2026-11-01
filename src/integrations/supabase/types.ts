@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "13.0.5"
   }
   public: {
     Tables: {
@@ -2551,6 +2551,114 @@ export type Database = {
         }
         Relationships: []
       }
+      search_edges: {
+        Row: {
+          dst: string
+          edge_type: string
+          src: string
+          weight: number | null
+        }
+        Insert: {
+          dst: string
+          edge_type: string
+          src: string
+          weight?: number | null
+        }
+        Update: {
+          dst?: string
+          edge_type?: string
+          src?: string
+          weight?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "search_edges_dst_fkey"
+            columns: ["dst"]
+            isOneToOne: false
+            referencedRelation: "search_index"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "search_edges_src_fkey"
+            columns: ["src"]
+            isOneToOne: false
+            referencedRelation: "search_index"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
+      search_events: {
+        Row: {
+          clicked_key: string | null
+          created_at: string | null
+          id: number
+          n_results: number | null
+          position: number | null
+          query: string | null
+          user_id: string | null
+        }
+        Insert: {
+          clicked_key?: string | null
+          created_at?: string | null
+          id?: number
+          n_results?: number | null
+          position?: number | null
+          query?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          clicked_key?: string | null
+          created_at?: string | null
+          id?: number
+          n_results?: number | null
+          position?: number | null
+          query?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      search_index: {
+        Row: {
+          body: string | null
+          display_title: string
+          embedding: string | null
+          entity_id: string
+          entity_type: string
+          key: string
+          popularity: number | null
+          subtitle: string | null
+          title: string
+          tsv: unknown
+          updated_at: string | null
+        }
+        Insert: {
+          body?: string | null
+          display_title: string
+          embedding?: string | null
+          entity_id: string
+          entity_type: string
+          key: string
+          popularity?: number | null
+          subtitle?: string | null
+          title: string
+          tsv?: unknown
+          updated_at?: string | null
+        }
+        Update: {
+          body?: string | null
+          display_title?: string
+          embedding?: string | null
+          entity_id?: string
+          entity_type?: string
+          key?: string
+          popularity?: number | null
+          subtitle?: string | null
+          title?: string
+          tsv?: unknown
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       skill_dependencies: {
         Row: {
           created_at: string | null
@@ -3514,13 +3622,44 @@ export type Database = {
       leave_group: { Args: { _conversation_id: string }; Returns: undefined }
       mask_ip_address: { Args: { ip: unknown }; Returns: string }
       migrate_profile_data: { Args: never; Returns: undefined }
+      next_steps: {
+        Args: { p_k?: number; p_key: string }
+        Returns: {
+          display_title: string
+          item_key: string
+          reason: string
+        }[]
+      }
       register_first_admin: {
         Args: { admin_email: string; admin_user_id: string }
         Returns: boolean
       }
+      related_items: {
+        Args: { p_k?: number; p_key: string }
+        Returns: {
+          display_title: string
+          entity_type: string
+          item_key: string
+          reason: string
+          score: number
+        }[]
+      }
       remove_group_member: {
         Args: { _conversation_id: string; _member_id: string }
         Returns: undefined
+      }
+      search_items: {
+        Args: { p_k?: number; q_text: string; q_vec: string; types?: string[] }
+        Returns: {
+          dense: number
+          display_title: string
+          entity_id: string
+          entity_type: string
+          item_key: string
+          lexical: number
+          score: number
+          subtitle: string
+        }[]
       }
       search_profiles: {
         Args: { result_limit?: number; search_query: string }
@@ -3561,6 +3700,26 @@ export type Database = {
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      sidx_upsert: {
+        Args: {
+          p_body: string
+          p_disp: string
+          p_id: string
+          p_sub: string
+          p_type: string
+        }
+        Returns: undefined
+      }
+      suggest: {
+        Args: { per_type?: number; q_text: string }
+        Returns: {
+          display_title: string
+          entity_id: string
+          entity_type: string
+          item_key: string
+          subtitle: string
+        }[]
+      }
       toggle_group_admin: {
         Args: { _conversation_id: string; _member_id: string }
         Returns: undefined
