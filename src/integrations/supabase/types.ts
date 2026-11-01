@@ -35,6 +35,51 @@ export type Database = {
         }
         Relationships: []
       }
+      blocked_domains: {
+        Row: {
+          added_at: string
+          domain: string
+          reason: string | null
+        }
+        Insert: {
+          added_at?: string
+          domain: string
+          reason?: string | null
+        }
+        Update: {
+          added_at?: string
+          domain?: string
+          reason?: string | null
+        }
+        Relationships: []
+      }
+      blocked_terms: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          id: string
+          language: string
+          severity: string
+          term: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          id?: string
+          language?: string
+          severity?: string
+          term: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          id?: string
+          language?: string
+          severity?: string
+          term?: string
+        }
+        Relationships: []
+      }
       bookmarks: {
         Row: {
           created_at: string
@@ -135,6 +180,11 @@ export type Database = {
           content: string
           created_at: string
           id: string
+          moderated_at: string | null
+          moderation_attempts: number
+          moderation_reason: string | null
+          moderation_scores: Json | null
+          moderation_status: string
           post_id: string
           roadmap_id: string | null
           updated_at: string
@@ -144,6 +194,11 @@ export type Database = {
           content: string
           created_at?: string
           id?: string
+          moderated_at?: string | null
+          moderation_attempts?: number
+          moderation_reason?: string | null
+          moderation_scores?: Json | null
+          moderation_status?: string
           post_id: string
           roadmap_id?: string | null
           updated_at?: string
@@ -153,6 +208,11 @@ export type Database = {
           content?: string
           created_at?: string
           id?: string
+          moderated_at?: string | null
+          moderation_attempts?: number
+          moderation_reason?: string | null
+          moderation_scores?: Json | null
+          moderation_status?: string
           post_id?: string
           roadmap_id?: string | null
           updated_at?: string
@@ -174,6 +234,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      content_reports: {
+        Row: {
+          content_id: string
+          content_type: string
+          created_at: string
+          details: string | null
+          id: string
+          reason: string
+          reporter_id: string
+          status: string
+        }
+        Insert: {
+          content_id: string
+          content_type: string
+          created_at?: string
+          details?: string | null
+          id?: string
+          reason: string
+          reporter_id: string
+          status?: string
+        }
+        Update: {
+          content_id?: string
+          content_type?: string
+          created_at?: string
+          details?: string | null
+          id?: string
+          reason?: string
+          reporter_id?: string
+          status?: string
+        }
+        Relationships: []
       }
       conversation_participants: {
         Row: {
@@ -1564,6 +1657,123 @@ export type Database = {
           },
         ]
       }
+      moderation_appeals: {
+        Row: {
+          content_id: string
+          content_type: string
+          created_at: string
+          id: string
+          message: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          content_id: string
+          content_type: string
+          created_at?: string
+          id?: string
+          message: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          content_id?: string
+          content_type?: string
+          created_at?: string
+          id?: string
+          message?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      moderation_events: {
+        Row: {
+          auto_decision: string | null
+          content_id: string
+          content_type: string
+          created_at: string
+          error: string | null
+          final_decision: string | null
+          id: string
+          image_scores: Json | null
+          model_version: string | null
+          reviewed_by: string | null
+          rule_flags: Json
+          text_scores: Json | null
+          user_id: string | null
+        }
+        Insert: {
+          auto_decision?: string | null
+          content_id: string
+          content_type: string
+          created_at?: string
+          error?: string | null
+          final_decision?: string | null
+          id?: string
+          image_scores?: Json | null
+          model_version?: string | null
+          reviewed_by?: string | null
+          rule_flags?: Json
+          text_scores?: Json | null
+          user_id?: string | null
+        }
+        Update: {
+          auto_decision?: string | null
+          content_id?: string
+          content_type?: string
+          created_at?: string
+          error?: string | null
+          final_decision?: string | null
+          id?: string
+          image_scores?: Json | null
+          model_version?: string | null
+          reviewed_by?: string | null
+          rule_flags?: Json
+          text_scores?: Json | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      moderation_settings: {
+        Row: {
+          approve_threshold: number
+          auto_approve_enabled: boolean
+          auto_reject_enabled: boolean
+          created_at: string
+          id: string
+          max_submissions_per_hour: number
+          reject_threshold: number
+          report_hide_threshold: number
+          strike_limit: number
+          updated_at: string
+        }
+        Insert: {
+          approve_threshold?: number
+          auto_approve_enabled?: boolean
+          auto_reject_enabled?: boolean
+          created_at?: string
+          id?: string
+          max_submissions_per_hour?: number
+          reject_threshold?: number
+          report_hide_threshold?: number
+          strike_limit?: number
+          updated_at?: string
+        }
+        Update: {
+          approve_threshold?: number
+          auto_approve_enabled?: boolean
+          auto_reject_enabled?: boolean
+          created_at?: string
+          id?: string
+          max_submissions_per_hour?: number
+          reject_threshold?: number
+          report_hide_threshold?: number
+          strike_limit?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           body: string
@@ -1699,6 +1909,11 @@ export type Database = {
           content: string | null
           created_at: string
           id: string
+          moderated_at: string | null
+          moderation_attempts: number
+          moderation_reason: string | null
+          moderation_scores: Json | null
+          moderation_status: string
           tags: string[] | null
           title: string
           updated_at: string
@@ -1709,6 +1924,11 @@ export type Database = {
           content?: string | null
           created_at?: string
           id?: string
+          moderated_at?: string | null
+          moderation_attempts?: number
+          moderation_reason?: string | null
+          moderation_scores?: Json | null
+          moderation_status?: string
           tags?: string[] | null
           title: string
           updated_at?: string
@@ -1719,6 +1939,11 @@ export type Database = {
           content?: string | null
           created_at?: string
           id?: string
+          moderated_at?: string | null
+          moderation_attempts?: number
+          moderation_reason?: string | null
+          moderation_scores?: Json | null
+          moderation_status?: string
           tags?: string[] | null
           title?: string
           updated_at?: string
