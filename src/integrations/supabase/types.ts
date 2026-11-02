@@ -1909,6 +1909,7 @@ export type Database = {
           content: string | null
           created_at: string
           id: string
+          media_paths: string[]
           moderated_at: string | null
           moderation_attempts: number
           moderation_reason: string | null
@@ -1924,6 +1925,7 @@ export type Database = {
           content?: string | null
           created_at?: string
           id?: string
+          media_paths?: string[]
           moderated_at?: string | null
           moderation_attempts?: number
           moderation_reason?: string | null
@@ -1939,6 +1941,7 @@ export type Database = {
           content?: string | null
           created_at?: string
           id?: string
+          media_paths?: string[]
           moderated_at?: string | null
           moderation_attempts?: number
           moderation_reason?: string | null
