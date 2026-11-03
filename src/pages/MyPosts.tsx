@@ -338,8 +338,8 @@ const MyPosts = () => {
                     <CardHeader className="pb-2">
                       <div className="flex items-start justify-between">
                         <CardTitle className="text-sm line-clamp-2 cursor-pointer" onClick={() => navigate(`/resources/${resource.id}`)}>{resource.title}</CardTitle>
-                        <Badge variant={(post as any).moderation_status === 'approved' ? 'default' : (post as any).moderation_status === 'rejected' ? 'destructive' : 'secondary'} className="capitalize text-[10px] ml-2 flex-shrink-0">
-                          {(post as any).moderation_status?.replace(/_/g, ' ') || 'approved'}
+                        <Badge variant={resource.status === 'approved' ? 'default' : resource.status === 'rejected' ? 'destructive' : 'secondary'} className="capitalize text-[10px] ml-2 flex-shrink-0">
+                          {resource.status.replace(/_/g, ' ')}
                         </Badge>
                       </div>
                     </CardHeader>
