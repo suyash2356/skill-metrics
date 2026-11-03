@@ -118,9 +118,7 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
           .eq('id', postId)
           .maybeSingle();
         
-        if (post) {
-          await sendCommentNotification(postId, post.user_id, post.title, content);
-        }
+        if (post) commentData.post_owner_id = post.user_id;
       } else if (roadmapId) {
         commentData.roadmap_id = roadmapId;
         commentData.post_id = null;
@@ -134,6 +132,17 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
         .select()
         .single();
       if (error) throw error;
+      if (data?.id) {
+        const { error: eventError } = await supabase.from("moderation_events").insert({
+          content_type: "comment",
+          content_id: data.id,
+          user_id: user.id,
+          rule_flags: { manual_review_required: true },
+          auto_decision: "review",
+          model_version: "manual-review-v1",
+        });
+        if (eventError) console.warn("Moderation event could not be recorded; the comment remains pending.");
+      }
       return data;
     },
     onSuccess: () => {
@@ -144,7 +153,7 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
         queryClient.invalidateQueries({ queryKey: ['roadmapComments', roadmapId] });
       }
       setNewComment("");
-      toast({ title: "Comment added!" });
+      toast({ title: "Comment submitted for review", description: "It will appear to others after an administrator approves it." });
     },
     onError: (error: any) => {
       toast({ title: "Failed to add comment", description: error.message, variant: "destructive" });
@@ -168,7 +177,7 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
       }
       setEditingCommentId(null);
       setEditContent("");
-      toast({ title: "Comment updated!" });
+      toast({ title: "Comment updated and sent for review", description: "Other viewers won’t see the edit until it is approved." });
     },
     onError: (error: any) => {
       toast({ title: "Failed to update comment", description: error.message, variant: "destructive" });

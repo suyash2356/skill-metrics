@@ -44,7 +44,7 @@
    const [newTag, setNewTag] = useState("");
    const [category, setCategory] = useState("");
    const [isSubmitting, setIsSubmitting] = useState(false);
-   const [uploadedMedia, setUploadedMedia] = useState<Array<{type: string; url: string; name: string}>>([]);
+  const [uploadedMedia, setUploadedMedia] = useState<Array<{type: string; url: string; name: string; path: string}>>([]);
    const [isUploading, setIsUploading] = useState(false);
    const fileInputRef = useRef<HTMLInputElement | null>(null);
  
@@ -93,22 +93,24 @@
  
        try {
          const fileExt = file.name.split('.').pop();
-         const fileName = `${user?.id || 'anon'}_${Date.now()}_${Math.random().toString(36).slice(2)}.${fileExt}`;
+        if (!user) throw new Error("Sign in before uploading attachments.");
+        const fileName = `${user.id}/${crypto.randomUUID()}.${fileExt}`;
          const { data: uploadData, error: uploadError } = await supabase.storage
-           .from('post-media')
+          .from('uploads-quarantine')
            .upload(fileName, file, { cacheControl: '3600', upsert: false });
  
          if (uploadError) throw uploadError;
  
-         const { data: publicData } = supabase.storage.from('post-media').getPublicUrl(uploadData.path);
-         const publicUrl = publicData.publicUrl;
+        const { data: signedData, error: signedError } = await supabase.storage.from('uploads-quarantine').createSignedUrl(uploadData.path, 300);
+        if (signedError) throw signedError;
+        const privateReference = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/uploads-quarantine/${uploadData.path}`;
  
          if (file.type.startsWith('image/')) {
-           setUploadedMedia(prev => [...prev, { type: 'image', url: publicUrl, name: file.name }]);
+          setUploadedMedia(prev => [...prev, { type: 'image', url: signedData.signedUrl, name: file.name, path: uploadData.path }]);
          } else if (file.type.startsWith('video/')) {
-           setUploadedMedia(prev => [...prev, { type: 'video', url: publicUrl, name: file.name }]);
+          setUploadedMedia(prev => [...prev, { type: 'video', url: signedData.signedUrl, name: file.name, path: uploadData.path }]);
          } else {
-           setUploadedMedia(prev => [...prev, { type: 'document', url: publicUrl, name: file.name }]);
+          setUploadedMedia(prev => [...prev, { type: 'document', url: privateReference, name: file.name, path: uploadData.path }]);
          }
  
          toast({ title: `${file.name} uploaded successfully` });
@@ -174,7 +176,10 @@
        tags,
      };
  
-     const { error } = await supabase.from('posts').insert(postPayload).select('id, title').single();
+      const { data: createdPost, error } = await supabase.from('posts').insert({
+        ...postPayload,
+        media_paths: uploadedMedia.map((media) => media.path),
+      }).select('id, title').single();
  
      if (error) {
        toast({ title: 'Failed to publish post', variant: 'destructive' });
@@ -182,7 +187,18 @@
        return;
      }
  
-     toast({ title: 'Post published' });
+      if (createdPost?.id) {
+        const { error: eventError } = await supabase.from('moderation_events').insert({
+          content_type: "post",
+          content_id: createdPost.id,
+          user_id: user.id,
+          rule_flags: { manual_review_required: true, media_pending_review: uploadedMedia.length > 0 },
+          auto_decision: "review",
+          model_version: "manual-review-v1",
+        });
+        if (eventError) console.warn("Moderation event could not be recorded; the post remains pending.");
+      }
+      toast({ title: 'Post submitted for review', description: 'It will appear to others after an administrator approves it.' });
      navigate('/home');
    };
  
@@ -301,7 +317,11 @@
                          variant="destructive"
                          size="icon"
                          className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                         onClick={() => removeMedia(index)}
+                         onClick={async () => {
+                           const media = uploadedMedia[index];
+                           if (media) await supabase.storage.from("uploads-quarantine").remove([media.path]);
+                           removeMedia(index);
+                         }}
                        >
                          <X className="h-3 w-3" />
                        </Button>
@@ -359,7 +379,7 @@
                    <p className="text-sm text-muted-foreground mt-2">Uploading...</p>
                  )}
                  <p className="text-xs text-muted-foreground mt-2">
-                   Supports images, videos, PDFs, and documents up to 100MB
+                   Supports images, videos, PDFs, and documents up to 50MB. Attachments stay private while your post is reviewed.
                  </p>
                </div>
              </CardContent>
