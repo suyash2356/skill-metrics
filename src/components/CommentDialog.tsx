@@ -118,7 +118,7 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
           .eq('id', postId)
           .maybeSingle();
         
-        if (post) commentData.post_owner_id = post.user_id;
+        if (post) commentData.notificationTarget = post.user_id;
       } else if (roadmapId) {
         commentData.roadmap_id = roadmapId;
         commentData.post_id = null;
@@ -126,6 +126,8 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
         throw new Error("Either postId or roadmapId must be provided");
       }
       
+      const notificationTarget = commentData.notificationTarget as string | undefined;
+      delete commentData.notificationTarget;
       const { data, error } = await supabase
         .from("comments")
         .insert(commentData)
@@ -142,6 +144,15 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
           model_version: "manual-review-v1",
         });
         if (eventError) console.warn("Moderation event could not be recorded; the comment remains pending.");
+      }
+      if (notificationTarget && notificationTarget !== user.id) {
+        const { error: notificationError } = await supabase.rpc("send_comment_notification", {
+          p_post_id: postId,
+          p_post_owner_id: notificationTarget,
+          p_post_title: "",
+          p_comment_text: content,
+        });
+        if (notificationError) console.warn("Comment saved, but notification could not be sent.");
       }
       return data;
     },
