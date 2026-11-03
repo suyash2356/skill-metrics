@@ -256,6 +256,11 @@ const MyPosts = () => {
                       className="relative group cursor-pointer aspect-square overflow-hidden bg-muted"
                       onClick={() => setSelectedPost(post)}
                     >
+                      {(post as any).moderation_status && (post as any).moderation_status !== "approved" && (
+                        <Badge variant={(post as any).moderation_status === "rejected" ? "destructive" : "secondary"} className="absolute left-2 top-2 z-10 capitalize">
+                          {(post as any).moderation_status.replace(/_/g, " ")}
+                        </Badge>
+                      )}
                       {media.url ? (
                         media.type === 'image' ? (
                           <img
@@ -339,7 +344,7 @@ const MyPosts = () => {
                       <div className="flex items-start justify-between">
                         <CardTitle className="text-sm line-clamp-2 cursor-pointer" onClick={() => navigate(`/resources/${resource.id}`)}>{resource.title}</CardTitle>
                         <Badge variant={resource.status === 'approved' ? 'default' : resource.status === 'rejected' ? 'destructive' : 'secondary'} className="capitalize text-[10px] ml-2 flex-shrink-0">
-                          {resource.status}
+                          {resource.status.replace(/_/g, ' ')}
                         </Badge>
                       </div>
                     </CardHeader>
@@ -375,6 +380,12 @@ const MyPosts = () => {
             {selectedPost && (
               <div className="space-y-4">
                 <h2 className="text-2xl font-bold">{selectedPost.title}</h2>
+                {(selectedPost as any).moderation_status && (selectedPost as any).moderation_status !== "approved" && (
+                  <div className="rounded-md bg-muted p-3 text-sm">
+                    <p className="font-medium capitalize">Status: {(selectedPost as any).moderation_status.replace(/_/g, " ")}</p>
+                    {(selectedPost as any).moderation_reason && <p className="mt-1 text-muted-foreground">{(selectedPost as any).moderation_reason}</p>}
+                  </div>
+                )}
 
                 {(() => {
                   const { media, text, attachments } = parseMedia(selectedPost.content);

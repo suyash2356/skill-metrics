@@ -46,14 +46,24 @@ export const ReportPostDialog = ({ open, onOpenChange, postId }: ReportPostDialo
 
     setIsSubmitting(true);
     try {
+      const user = (await supabase.auth.getUser()).data.user;
+      if (!user) throw new Error("Sign in to report this post.");
       const { error } = await supabase.from("post_reports").insert({
         post_id: postId,
-        reporter_id: (await supabase.auth.getUser()).data.user?.id,
+        reporter_id: user.id,
         reason,
         description,
       });
 
       if (error) throw error;
+      const { error: contentReportError } = await supabase.from("content_reports").insert({
+        reporter_id: user.id,
+        content_type: "post",
+        content_id: postId,
+        reason,
+        details: description || null,
+      });
+      if (contentReportError && contentReportError.code !== "23505") throw contentReportError;
 
       toast({
         title: "Report submitted",

@@ -122,6 +122,7 @@ const Home = () => {
     const { data: postsData, error } = await supabase
       .from("posts")
       .select("*")
+      .eq("moderation_status", "approved")
       .order("created_at", { ascending: false })
       .range(from, to);
 
