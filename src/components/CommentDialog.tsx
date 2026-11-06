@@ -13,7 +13,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
-import { usePostInteractions } from "@/hooks/usePostInteractions";
 
 export interface Comment {
   id: string;
@@ -39,7 +38,6 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { sendCommentNotification } = usePostInteractions();
 
   // Fetch comments directly in the dialog
   const { data: commentsData, isLoading } = useQuery({
@@ -111,14 +109,6 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
         commentData.post_id = postId;
         commentData.roadmap_id = null;
         
-        // Fetch post details to send notification
-        const { data: post } = await supabase
-          .from('posts')
-          .select('user_id, title')
-          .eq('id', postId)
-          .maybeSingle();
-        
-        if (post) commentData.notificationTarget = post.user_id;
       } else if (roadmapId) {
         commentData.roadmap_id = roadmapId;
         commentData.post_id = null;
@@ -126,34 +116,12 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
         throw new Error("Either postId or roadmapId must be provided");
       }
       
-      const notificationTarget = commentData.notificationTarget as string | undefined;
-      delete commentData.notificationTarget;
       const { data, error } = await supabase
         .from("comments")
         .insert(commentData)
         .select()
         .single();
       if (error) throw error;
-      if (data?.id) {
-        const { error: eventError } = await supabase.from("moderation_events").insert({
-          content_type: "comment",
-          content_id: data.id,
-          user_id: user.id,
-          rule_flags: { manual_review_required: true },
-          auto_decision: "review",
-          model_version: "manual-review-v1",
-        });
-        if (eventError) console.warn("Moderation event could not be recorded; the comment remains pending.");
-      }
-      if (notificationTarget && notificationTarget !== user.id) {
-        const { error: notificationError } = await supabase.rpc("send_comment_notification", {
-          p_post_id: postId,
-          p_post_owner_id: notificationTarget,
-          p_post_title: "",
-          p_comment_text: content,
-        });
-        if (notificationError) console.warn("Comment saved, but notification could not be sent.");
-      }
       return data;
     },
     onSuccess: () => {

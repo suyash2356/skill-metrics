@@ -30,8 +30,8 @@
    tags: z.array(z.string().max(50, "Tag must be less than 50 characters")).max(10, "Maximum 10 tags allowed"),
  });
  
- // Allow up to 100MB uploads for posts
- const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
+ // Keep uploads within the private quarantine bucket limit.
+ const MAX_FILE_SIZE = 50 * 1024 * 1024;
  
  const CreatePost = () => {
    const navigate = useNavigate();
@@ -44,7 +44,7 @@
    const [newTag, setNewTag] = useState("");
    const [category, setCategory] = useState("");
    const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadedMedia, setUploadedMedia] = useState<Array<{type: string; url: string; name: string; path: string}>>([]);
+  const [uploadedMedia, setUploadedMedia] = useState<Array<{type: string; url: string; contentUrl: string; name: string; path: string}>>([]);
    const [isUploading, setIsUploading] = useState(false);
    const fileInputRef = useRef<HTMLInputElement | null>(null);
  
@@ -106,11 +106,11 @@
         const privateReference = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/uploads-quarantine/${uploadData.path}`;
  
          if (file.type.startsWith('image/')) {
-          setUploadedMedia(prev => [...prev, { type: 'image', url: signedData.signedUrl, name: file.name, path: uploadData.path }]);
+          setUploadedMedia(prev => [...prev, { type: 'image', url: signedData.signedUrl, contentUrl: privateReference, name: file.name, path: uploadData.path }]);
          } else if (file.type.startsWith('video/')) {
-          setUploadedMedia(prev => [...prev, { type: 'video', url: signedData.signedUrl, name: file.name, path: uploadData.path }]);
+          setUploadedMedia(prev => [...prev, { type: 'video', url: signedData.signedUrl, contentUrl: privateReference, name: file.name, path: uploadData.path }]);
          } else {
-          setUploadedMedia(prev => [...prev, { type: 'document', url: privateReference, name: file.name, path: uploadData.path }]);
+          setUploadedMedia(prev => [...prev, { type: 'document', url: signedData.signedUrl, contentUrl: privateReference, name: file.name, path: uploadData.path }]);
          }
  
          toast({ title: `${file.name} uploaded successfully` });
@@ -158,11 +158,11 @@
  
      for (const media of uploadedMedia) {
        if (media.type === 'image') {
-         blocks.push({ type: 'image', imageUrl: media.url });
+          blocks.push({ type: 'image', imageUrl: media.contentUrl });
        } else if (media.type === 'video') {
-         blocks.push({ type: 'video', videoUrl: media.url });
+          blocks.push({ type: 'video', videoUrl: media.contentUrl });
        } else {
-         blocks.push({ type: 'document', documentUrl: media.url, documentName: media.name });
+          blocks.push({ type: 'document', documentUrl: media.contentUrl, documentName: media.name });
        }
      }
  
@@ -176,28 +176,18 @@
        tags,
      };
  
-      const { data: createdPost, error } = await supabase.from('posts').insert({
+      const { error } = await supabase.from('posts').insert({
         ...postPayload,
         media_paths: uploadedMedia.map((media) => media.path),
-      }).select('id, title').single();
+      });
  
      if (error) {
+      await Promise.all(uploadedMedia.map((media) => supabase.storage.from("uploads-quarantine").remove([media.path])));
        toast({ title: 'Failed to publish post', variant: 'destructive' });
        setIsSubmitting(false);
        return;
      }
  
-      if (createdPost?.id) {
-        const { error: eventError } = await supabase.from('moderation_events').insert({
-          content_type: "post",
-          content_id: createdPost.id,
-          user_id: user.id,
-          rule_flags: { manual_review_required: true, media_pending_review: uploadedMedia.length > 0 },
-          auto_decision: "review",
-          model_version: "manual-review-v1",
-        });
-        if (eventError) console.warn("Moderation event could not be recorded; the post remains pending.");
-      }
       toast({ title: 'Post submitted for review', description: 'It will appear to others after an administrator approves it.' });
      navigate('/home');
    };
@@ -413,8 +403,8 @@
              >
                Cancel
              </Button>
-             <Button type="submit" disabled={isSubmitting} className="flex-1">
-               {isSubmitting ? "Publishing..." : "Publish Post"}
+             <Button type="submit" disabled={isSubmitting || isUploading} className="flex-1">
+               {isSubmitting ? "Submitting..." : "Submit for review"}
              </Button>
            </div>
          </form>

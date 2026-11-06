@@ -17,6 +17,7 @@ import ImportExportDialog from '@/components/admin/ImportExportDialog';
 import CategoryManager from '@/components/admin/CategoryManager';
 import ResourceTable from '@/components/admin/ResourceTable';
 import UserResourceModeration from '@/components/admin/UserResourceModeration';
+import { ContentModerationQueue } from '@/components/admin/ContentModerationQueue';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -253,7 +254,7 @@ const AdminDashboard = () => {
             </CardHeader>
             <CardContent>
               <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); setSearchQuery(''); }}>
-                <TabsList className="grid w-full grid-cols-3 mb-4">
+                <TabsList className="grid w-full grid-cols-4 mb-4">
                   <TabsTrigger value="domains" className="flex items-center gap-2">
                     <Layers className="h-4 w-4" />
                     Domains
@@ -266,9 +267,13 @@ const AdminDashboard = () => {
                     <Users className="h-4 w-4" />
                     User Resources
                   </TabsTrigger>
+                  <TabsTrigger value="content-moderation" className="flex items-center gap-2">
+                    <Shield className="h-4 w-4" />
+                    Content review
+                  </TabsTrigger>
                 </TabsList>
 
-                <div className="relative mb-6">
+                {activeTab !== 'content-moderation' && <div className="relative mb-6">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder={
@@ -280,7 +285,7 @@ const AdminDashboard = () => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9"
                   />
-                </div>
+                </div>}
 
                 <TabsContent value="domains">
                   <CategoryManager 
@@ -302,6 +307,9 @@ const AdminDashboard = () => {
 
                 <TabsContent value="user-resources">
                   <UserResourceModeration search={searchQuery} />
+                </TabsContent>
+                <TabsContent value="content-moderation">
+                  <ContentModerationQueue />
                 </TabsContent>
               </Tabs>
             </CardContent>
