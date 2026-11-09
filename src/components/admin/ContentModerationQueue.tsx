@@ -88,14 +88,6 @@ export function ContentModerationQueue() {
         if (error) throw error;
       }
 
-      const { error: eventError } = await supabase.from("moderation_events").insert({
-        content_type: row.type, content_id: row.id, user_id: row.user_id,
-        auto_decision: "review", final_decision: decision === "approved" ? "approve" : "reject",
-        reviewed_by: (await supabase.auth.getUser()).data.user?.id ?? null,
-        rule_flags: { source: "administrator_review" },
-        model_version: "manual-review-v1",
-      });
-      if (eventError) throw eventError;
     },
     onSuccess: (_, { decision }) => {
       void queryClient.invalidateQueries({ queryKey: ["admin-content-moderation"] });
@@ -131,6 +123,7 @@ export function ContentModerationQueue() {
                     <h3 className="font-semibold">{row.title}</h3>
                     <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{row.body}</p>
                     {row.category && <Badge variant="outline">{row.category}</Badge>}
+                    {row.type === "post" && row.body && <ModerationPostBody body={row.body} />}
                     {row.media_paths?.length ? <p className="text-xs text-muted-foreground">{row.media_paths.length} attachment(s) remain private pending review.</p> : null}
                     {row.moderation_reason && <p className="text-xs text-muted-foreground">Review note: {row.moderation_reason}</p>}
                     {row.media_paths?.map((path) => <QuarantinePreview key={path} path={path} />)}
@@ -156,10 +149,51 @@ function replacePostMedia(content: string, files: Array<{ source: string; destin
   let updated = content;
   for (const file of files) {
     const oldUrl = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/uploads-quarantine/${file.source}`;
+    const privatePathPattern = new RegExp(`(https?:[^"'\\s]*?/storage/v1/object/(?:public|sign)/uploads-quarantine/)?${escapeRegExp(file.source)}`, "g");
     const newUrl = `${bucketUrl}${file.destination}`;
-    updated = updated.split(oldUrl).join(newUrl);
+    updated = updated.split(oldUrl).join(newUrl).replace(privatePathPattern, newUrl);
   }
   return updated;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function ModerationPostBody({ body }: { body: string }) {
+  try {
+    const parsed = JSON.parse(body) as { blocks?: Array<{ type?: string; content?: string; imageUrl?: string; videoUrl?: string; documentUrl?: string; documentName?: string }> };
+    if (!Array.isArray(parsed.blocks)) return <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{body}</p>;
+    return <div className="space-y-2">
+      {parsed.blocks.map((block, index) => (
+        <div key={`${block.type}-${index}`} className="text-sm text-muted-foreground">
+          {block.content && <p className="whitespace-pre-wrap">{block.content}</p>}
+          {block.type === "image" && block.imageUrl && <QuarantineInlineImage path={block.imageUrl} />}
+          {block.type === "video" && <p>Video attachment: {block.videoUrl?.split("/").pop()}</p>}
+          {block.type === "document" && <p>Document: {block.documentName || block.documentUrl?.split("/").pop()}</p>}
+        </div>
+      ))}
+    </div>;
+  } catch {
+    return <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{body}</p>;
+  }
+}
+
+function QuarantineInlineImage({ path }: { path: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const loadPreview = async () => {
+    const marker = "/storage/v1/object/public/uploads-quarantine/";
+    const objectPath = path.includes(marker) ? decodeURIComponent(path.split(marker).pop() || "") : path;
+    const { data, error } = await supabase.storage.from("uploads-quarantine").createSignedUrl(objectPath, 300);
+    if (error) { setFailed(true); return; }
+    setUrl(data.signedUrl);
+  };
+  return <div className="space-y-2">
+    {!url && <Button variant="outline" size="sm" onClick={() => void loadPreview()} disabled={failed}>Preview image</Button>}
+    {url && <img src={url} alt="Submitted attachment for review" className="max-h-64 rounded-md object-contain" />}
+    {failed && <span className="text-xs text-destructive">Could not create private preview.</span>}
+  </div>;
 }
 
 function QuarantinePreview({ path }: { path: string }) {
