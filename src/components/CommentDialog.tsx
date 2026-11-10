@@ -7,12 +7,14 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Send, Heart, Pencil, Trash2, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { ReportPostDialog } from "@/components/ReportPostDialog";
 
 export interface Comment {
   id: string;
@@ -22,6 +24,7 @@ export interface Comment {
   timestamp: string;
   likes: number;
   user_id?: string;
+  moderationStatus?: string;
 }
 
 interface CommentDialogProps {
@@ -35,6 +38,7 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
   const [newComment, setNewComment] = useState("");
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState("");
+  const [reportingCommentId, setReportingCommentId] = useState<string | null>(null);
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -93,6 +97,7 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
     timestamp: new Date(c.created_at).toISOString(),
     likes: 0,
     user_id: c.user_id,
+    moderationStatus: c.moderation_status,
   })) || [];
 
   const addCommentMutation = useMutation({
@@ -286,6 +291,12 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
                             <span className="font-semibold text-sm">{comment.author}</span>
                             <span className="text-xs text-muted-foreground">{new Date(comment.timestamp).toLocaleString()}</span>
                           </div>
+                          <div className="flex items-center gap-2">
+                          {user?.id === comment.user_id && comment.moderationStatus !== "approved" && (
+                            <Badge variant={comment.moderationStatus === "rejected" ? "destructive" : "secondary"} className="capitalize text-[10px]">
+                              {comment.moderationStatus?.replace(/_/g, " ") || "Under review"}
+                            </Badge>
+                          )}
                           {user?.id === comment.user_id && (
                             <div className="flex items-center space-x-1">
                               <Button 
@@ -306,6 +317,12 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
                               </Button>
                             </div>
                           )}
+                          {user && user.id !== comment.user_id && (
+                            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Report comment" onClick={() => setReportingCommentId(comment.id)}>
+                              <span className="text-xs">Report</span>
+                            </Button>
+                          )}
+                          </div>
                         </div>
                         <p className="text-sm">{comment.content}</p>
                       </div>
@@ -324,6 +341,12 @@ export const CommentDialog = ({ isOpen, onClose, roadmapId, postId }: CommentDia
           )}
         </div>
       </DialogContent>
+      <ReportPostDialog
+        open={!!reportingCommentId}
+        onOpenChange={(open) => !open && setReportingCommentId(null)}
+        postId={reportingCommentId || ""}
+        contentType="comment"
+      />
     </Dialog>
   );
 };

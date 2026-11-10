@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { AlertTriangle, Check, ExternalLink, Loader2, RefreshCw, X } from "lucide-react";
 
-type ContentType = "post" | "comment";
+type ContentType = "post" | "comment" | "report";
 type QueueRow = {
   id: string;
   type: ContentType;
@@ -21,6 +21,8 @@ type QueueRow = {
   moderation_reason: string | null;
   created_at: string;
   media_paths?: string[];
+  report_id?: string;
+  target_type?: "post" | "comment";
 };
 
 export function ContentModerationQueue() {
@@ -32,12 +34,14 @@ export function ContentModerationQueue() {
   const { data: rows = [], isLoading, error } = useQuery({
     queryKey: ["admin-content-moderation", status],
     queryFn: async () => {
-      const [postsResult, commentsResult] = await Promise.all([
+      const [postsResult, commentsResult, reportsResult] = await Promise.all([
         supabase.from("posts").select("id,user_id,title,content,category,moderation_status,moderation_reason,created_at,media_paths").eq("moderation_status", status).order("created_at", { ascending: true }).limit(100),
         supabase.from("comments").select("id,user_id,content,post_id,roadmap_id,moderation_status,moderation_reason,created_at").eq("moderation_status", status).order("created_at", { ascending: true }).limit(100),
+        supabase.from("content_reports").select("id,reporter_id,content_type,content_id,reason,details,status,created_at").eq("status", "open").in("content_type", ["post", "comment"]).order("created_at", { ascending: true }).limit(100),
       ]);
       if (postsResult.error) throw postsResult.error;
       if (commentsResult.error) throw commentsResult.error;
+      if (reportsResult.error) throw reportsResult.error;
       const posts: QueueRow[] = (postsResult.data || []).map((post) => ({
         id: post.id, type: "post", user_id: post.user_id, title: post.title,
         body: post.content || "", category: post.category,
@@ -50,50 +54,76 @@ export function ContentModerationQueue() {
         moderation_status: comment.moderation_status, moderation_reason: comment.moderation_reason,
         created_at: comment.created_at,
       }));
-      return [...posts, ...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const rows = [...posts, ...comments].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const reportRows: QueueRow[] = (reportsResult.data || []).map((report) => ({
+        id: report.content_id,
+        type: "report",
+        target_type: report.content_type === "comment" ? "comment" : "post",
+        report_id: report.id,
+        user_id: report.reporter_id,
+        title: `Reported ${report.content_type}`,
+        body: [report.reason, report.details].filter(Boolean).join(" — "),
+        category: "Open report",
+        moderation_status: report.status,
+        moderation_reason: report.reason,
+        created_at: report.created_at,
+      }));
+      if (status === "reported") return reportRows;
+      return rows;
     },
   });
 
   const reviewMutation = useMutation({
-    mutationFn: async ({ row, decision }: { row: QueueRow; decision: "approved" | "rejected" }) => {
+    mutationFn: async ({ row, decision }: { row: QueueRow; decision: "approved" | "rejected" | "resolve" | "hide" }) => {
       const moderationReason = notes[row.id]?.trim() || (decision === "approved" ? null : "admin_review");
+      if (row.type === "report") {
+        if (!row.report_id || !row.target_type) throw new Error("Report details are incomplete.");
+        if (decision === "hide") {
+          const { error: hideError } = row.target_type === "post"
+            ? await supabase.from("posts").update({ moderation_status: "hidden", moderation_reason: "report_review", moderated_at: new Date().toISOString() }).eq("id", row.id)
+            : await supabase.from("comments").update({ moderation_status: "hidden", moderation_reason: "report_review", moderated_at: new Date().toISOString() }).eq("id", row.id);
+          if (hideError) throw hideError;
+        }
+        const { error: reportError } = await supabase.from("content_reports").update({ status: "resolved" }).eq("id", row.report_id).eq("status", "open");
+        if (reportError) throw reportError;
+        return;
+      }
+      let promoted: Array<{ source: string; destination: string }> = [];
       if (decision === "approved" && row.media_paths?.length) {
         // Keep media private until every object has been promoted successfully.
-        const promoted: Array<{ source: string; destination: string }> = [];
+        promoted = [];
         for (const source of row.media_paths) {
           const parts = source.split("/");
           if (parts.length < 2 || parts[0] !== row.user_id) throw new Error("Invalid quarantine file path");
           const filename = parts.slice(1).join("/");
           const destination = `${row.user_id}/${row.id}/${filename}`;
-          const { error: copyError } = await supabase.storage.from("uploads-quarantine").copy(source, destination, { destinationBucket: "post-media" });
+          const { data: sourceFile, error: downloadError } = await supabase.storage.from("uploads-quarantine").download(source);
+          if (downloadError || !sourceFile) throw downloadError || new Error("Could not read private attachment.");
+          const { error: copyError } = await supabase.storage.from("post-media").upload(destination, sourceFile, { upsert: false, contentType: sourceFile.type || undefined });
           if (copyError) {
             for (const copied of promoted) await supabase.storage.from("post-media").remove([copied.destination]);
             throw copyError;
           }
           promoted.push({ source, destination });
         }
-        const replacementContent = row.type === "post" ? replacePostMedia(row.body, promoted) : row.body;
-      const { error } = row.type === "post"
-          ? await supabase.from("posts").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString(), content: replacementContent, media_paths: [] }).eq("id", row.id)
-          : await supabase.from("comments").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString() }).eq("id", row.id);
-        if (error) {
-          for (const copied of promoted) await supabase.storage.from("post-media").remove([copied.destination]);
-          throw error;
-        }
-        for (const file of promoted) await supabase.storage.from("uploads-quarantine").remove([file.source]);
-      } else {
-        const { error } = row.type === "post"
-          ? await supabase.from("posts").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString() }).eq("id", row.id)
-          : await supabase.from("comments").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString() }).eq("id", row.id);
-        if (error) throw error;
       }
+      const replacementContent = row.type === "post" && promoted.length ? replacePostMedia(row.body, promoted) : row.body;
+      if (row.type === "report") throw new Error("Invalid moderation item.");
+      const { error } = row.type === "post"
+        ? await supabase.from("posts").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString(), ...(promoted.length ? { content: replacementContent, media_paths: [] } : {}) }).eq("id", row.id)
+        : await supabase.from("comments").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString() }).eq("id", row.id);
+      if (error) {
+        for (const copied of promoted) await supabase.storage.from("post-media").remove([copied.destination]);
+        throw error;
+      }
+      for (const file of promoted) await supabase.storage.from("uploads-quarantine").remove([file.source]);
 
     },
     onSuccess: (_, { decision }) => {
       void queryClient.invalidateQueries({ queryKey: ["admin-content-moderation"] });
       void queryClient.invalidateQueries({ queryKey: ["feedPosts"] });
       void queryClient.invalidateQueries({ queryKey: ["postComments"] });
-      toast({ title: decision === "approved" ? "Content approved" : "Content rejected" });
+      toast({ title: decision === "approved" ? "Content approved" : decision === "rejected" ? "Content rejected" : decision === "hide" ? "Content hidden" : "Report resolved" });
     },
     onError: (err: Error) => toast({ title: "Review action failed", description: err.message, variant: "destructive" }),
   });
@@ -104,33 +134,42 @@ export function ContentModerationQueue() {
   return (
     <div className="space-y-4">
       <Tabs value={status} onValueChange={setStatus}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="pending">Pending</TabsTrigger>
           <TabsTrigger value="needs_review">Needs review</TabsTrigger>
           <TabsTrigger value="hidden">Hidden</TabsTrigger>
           <TabsTrigger value="approved">Approved</TabsTrigger>
+          <TabsTrigger value="reported">Reports</TabsTrigger>
         </TabsList>
         <TabsContent value={status}>
           {rows.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No {status.replace(/_/g, " ")} posts or comments.</p> : (
             <div className="space-y-3">
               {rows.map((row) => (
-                <Card key={`${row.type}-${row.id}`}>
+                <Card key={`${row.type}-${row.report_id || row.id}`}>
                   <CardContent className="space-y-3 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2"><Badge variant="outline" className="capitalize">{row.type}</Badge><Badge variant="secondary">{row.moderation_status.replace(/_/g, " ")}</Badge><span className="text-xs text-muted-foreground">{new Date(row.created_at).toLocaleString()}</span></div>
-                      <span className="text-xs text-muted-foreground">Author {row.user_id.slice(0, 8)}</span>
+                      {row.type === "report" ? <span className="text-xs text-muted-foreground">Reporter {row.user_id.slice(0, 8)}</span> : <span className="text-xs text-muted-foreground">Author {row.user_id.slice(0, 8)}</span>}
                     </div>
                     <h3 className="font-semibold">{row.title}</h3>
-                    <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{row.body}</p>
                     {row.category && <Badge variant="outline">{row.category}</Badge>}
-                    {row.type === "post" && row.body && <ModerationPostBody body={row.body} />}
+                    {row.type === "post" ? <ModerationPostBody body={row.body} /> : <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-sm text-muted-foreground">{row.body}</p>}
                     {row.media_paths?.length ? <p className="text-xs text-muted-foreground">{row.media_paths.length} attachment(s) remain private pending review.</p> : null}
                     {row.moderation_reason && <p className="text-xs text-muted-foreground">Review note: {row.moderation_reason}</p>}
                     {row.media_paths?.map((path) => <QuarantinePreview key={path} path={path} />)}
                     <Textarea aria-label={`Administrator note for ${row.title}`} placeholder="Optional review note" value={notes[row.id] || ""} onChange={(event) => setNotes((current) => ({ ...current, [row.id]: event.target.value }))} />
                     <div className="flex flex-wrap justify-end gap-2">
-                      {row.moderation_status !== "approved" && <Button size="sm" onClick={() => reviewMutation.mutate({ row, decision: "approved" })} disabled={reviewMutation.isPending}><Check className="mr-1 h-4 w-4" />Approve</Button>}
-                      {row.moderation_status !== "rejected" && <Button size="sm" variant="destructive" onClick={() => reviewMutation.mutate({ row, decision: "rejected" })} disabled={reviewMutation.isPending}><X className="mr-1 h-4 w-4" />Reject</Button>}
+                      {row.type === "report" ? (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => reviewMutation.mutate({ row, decision: "resolve" })} disabled={reviewMutation.isPending}><Check className="mr-1 h-4 w-4" />Resolve report</Button>
+                          <Button size="sm" variant="destructive" onClick={() => reviewMutation.mutate({ row, decision: "hide" })} disabled={reviewMutation.isPending}><X className="mr-1 h-4 w-4" />Hide content</Button>
+                        </>
+                      ) : (
+                        <>
+                          {row.moderation_status !== "approved" && <Button size="sm" onClick={() => reviewMutation.mutate({ row, decision: "approved" })} disabled={reviewMutation.isPending}><Check className="mr-1 h-4 w-4" />Approve</Button>}
+                          {row.moderation_status !== "rejected" && <Button size="sm" variant="destructive" onClick={() => reviewMutation.mutate({ row, decision: "rejected" })} disabled={reviewMutation.isPending}><X className="mr-1 h-4 w-4" />Reject</Button>}
+                        </>
+                      )}
                       {row.type === "post" && <Button size="icon" variant="ghost" aria-label="Refresh queue" onClick={() => void queryClient.invalidateQueries({ queryKey: ["admin-content-moderation"] })}><RefreshCw className="h-4 w-4" /></Button>}
                     </div>
                   </CardContent>

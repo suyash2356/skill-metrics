@@ -17,6 +17,7 @@ interface ReportPostDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   postId: string;
+  contentType?: "post" | "comment";
 }
 
 const REPORT_REASONS = [
@@ -28,7 +29,7 @@ const REPORT_REASONS = [
   { value: "other", label: "Other" },
 ];
 
-export const ReportPostDialog = ({ open, onOpenChange, postId }: ReportPostDialogProps) => {
+export const ReportPostDialog = ({ open, onOpenChange, postId, contentType = "post" }: ReportPostDialogProps) => {
   const [reason, setReason] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,9 +50,8 @@ export const ReportPostDialog = ({ open, onOpenChange, postId }: ReportPostDialo
       const user = (await supabase.auth.getUser()).data.user;
       if (!user) throw new Error("Sign in to report this post.");
       const { error } = await supabase.from("content_reports").insert({
-        post_id: postId,
         reporter_id: user.id,
-        content_type: "post",
+        content_type: contentType,
         content_id: postId,
         reason,
         details: description || null,
@@ -82,7 +82,7 @@ export const ReportPostDialog = ({ open, onOpenChange, postId }: ReportPostDialo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px] bg-background">
         <DialogHeader>
-          <DialogTitle>Report Post</DialogTitle>
+          <DialogTitle>Report {contentType === "post" ? "Post" : "Comment"}</DialogTitle>
           <DialogDescription>
             Help us understand what's wrong with this post. Your report is anonymous.
           </DialogDescription>

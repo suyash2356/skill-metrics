@@ -40,7 +40,19 @@ const MyPosts = () => {
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data as Post[];
+      const ownerPosts = (data || []) as Post[];
+      return Promise.all(ownerPosts.map(async (post) => {
+        const mediaPaths = (post as any).media_paths as string[] | undefined;
+        if (!mediaPaths?.length || !post.content) return post;
+        let privateContent = post.content;
+        for (const path of mediaPaths) {
+          const { data: signed, error: signedError } = await supabase.storage.from("uploads-quarantine").createSignedUrl(path, 1800);
+          if (signedError) continue;
+          const privateUrl = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/uploads-quarantine/${path}`;
+          privateContent = privateContent.split(privateUrl).join(signed.signedUrl);
+        }
+        return { ...post, content: privateContent };
+      }));
     },
     enabled: !!user,
   });
@@ -60,7 +72,7 @@ const MyPosts = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['myPosts', user?.id] });
-      toast({ title: 'Post updated' });
+      toast({ title: 'Post updated and sent for review', description: 'Other viewers will see the update after it is approved.' });
       setEditingPost(null);
     },
     onError: () => {
@@ -85,6 +97,9 @@ const MyPosts = () => {
 
   const getMediaInfo = (content: string | null) => {
     if (!content) return { type: 'text', url: null };
+
+    const structured = parseMedia(content);
+    if (structured.media.length > 0) return { type: structured.media[0].type, url: structured.media[0].url };
 
     // Check for video
     const videoRegex = /(https?:\/\/[^\s]+\.(mp4|webm|ogg))/gi;
@@ -126,6 +141,24 @@ const MyPosts = () => {
 
   const parseMedia = (content: string | null) => {
     if (!content) return { text: "", media: [], attachments: [] };
+
+    try {
+      const parsed = JSON.parse(content) as { blocks?: Array<{ type?: string; content?: string; imageUrl?: string; videoUrl?: string; documentUrl?: string; documentName?: string }> };
+      if (Array.isArray(parsed.blocks)) {
+        const media: Array<{ type: "image" | "video"; url: string }> = [];
+        const attachments: Array<{ name: string; url: string; type: string }> = [];
+        const text: string[] = [];
+        for (const block of parsed.blocks) {
+          if (block.content) text.push(block.content);
+          if (block.type === "image" && block.imageUrl) media.push({ type: "image", url: block.imageUrl });
+          if (block.type === "video" && block.videoUrl) media.push({ type: "video", url: block.videoUrl });
+          if (block.type === "document" && block.documentUrl) attachments.push({ name: block.documentName || "Attachment", url: block.documentUrl, type: block.documentName?.split(".").pop()?.toUpperCase() || "FILE" });
+        }
+        return { text: text.join("\n\n"), media, attachments };
+      }
+    } catch {
+      // Older posts use plain text and Markdown media links.
+    }
 
     const media: Array<{ type: "image" | "video"; url: string }> = [];
     const attachments: Array<{ name: string; url: string; type: string }> = [];

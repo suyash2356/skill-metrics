@@ -92,6 +92,10 @@
        }
  
        try {
+         const supportedTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "video/mp4", "video/webm", "application/pdf"]);
+         if (!supportedTypes.has(file.type)) throw new Error("Choose a JPEG, PNG, GIF, WebP, MP4, WebM, or PDF file.");
+         const typeLimit = file.type.startsWith("image/") ? 10 * 1024 * 1024 : file.type === "application/pdf" ? 20 * 1024 * 1024 : MAX_FILE_SIZE;
+         if (file.size > typeLimit) throw new Error(`This file type is limited to ${Math.round(typeLimit / (1024 * 1024))}MB.`);
          const fileExt = file.name.split('.').pop();
         if (!user) throw new Error("Sign in before uploading attachments.");
         const fileName = `${user.id}/${crypto.randomUUID()}.${fileExt}`;
@@ -325,7 +329,7 @@
                  <input
                    ref={fileInputRef}
                    type="file"
-                   accept="image/*,video/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt"
+                   accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,application/pdf"
                    multiple
                    className="hidden"
                    onChange={onFilesSelected}
@@ -369,7 +373,7 @@
                    <p className="text-sm text-muted-foreground mt-2">Uploading...</p>
                  )}
                  <p className="text-xs text-muted-foreground mt-2">
-                   Supports images, videos, PDFs, and documents up to 50MB. Attachments stay private while your post is reviewed.
+                   Images up to 10MB, videos up to 50MB, and PDFs up to 20MB. Attachments stay private while your post is reviewed.
                  </p>
                </div>
              </CardContent>
