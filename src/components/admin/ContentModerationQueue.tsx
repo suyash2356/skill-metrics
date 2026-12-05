@@ -108,7 +108,6 @@ export function ContentModerationQueue() {
         }
       }
       const replacementContent = row.type === "post" && promoted.length ? replacePostMedia(row.body, promoted) : row.body;
-      if (row.type === "report") throw new Error("Invalid moderation item.");
       const { error } = row.type === "post"
         ? await supabase.from("posts").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString(), ...(promoted.length ? { content: replacementContent, media_paths: [] } : {}) }).eq("id", row.id)
         : await supabase.from("comments").update({ moderation_status: decision, moderation_reason: moderationReason, moderated_at: new Date().toISOString() }).eq("id", row.id);
