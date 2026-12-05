@@ -15,3 +15,9 @@
 - [ ] Implement optional provider-based moderation checks and administrator review actions.
 - [ ] Integrate moderation states into user submissions and admin screens without changing existing content visibility.
 - [ ] Verify changes, protect private/encrypted content, and document any external setup still required.
+
+## Mobile video navigation, filtering, and security
+- [x] Fix the reported moderation queue typecheck error and confirm the preview build is clean.
+- [ ] Replace Communities with Videos in the compact navigation for phone and tablet sizes.
+- [ ] Verify and correct profanity filtering and approved-content visibility for posts and resources.
+- [ ] Address confirmed critical/high-risk application and dependency findings, then verify the fixes.
