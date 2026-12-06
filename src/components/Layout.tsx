@@ -328,7 +328,7 @@ export const Layout = ({ children }: LayoutProps) => {
       </header>
 
       {/* Main Content */}
-      <main className="pb-16 md:pb-0">
+      <main className="pb-16 lg:pb-0">
         {children}
       </main>
 

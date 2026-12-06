@@ -1,4 +1,4 @@
-import { Home, Users, Compass, MessageCircle, Map } from 'lucide-react';
+import { Home, Video, Compass, MessageCircle, Map } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const BottomNav = () => {
@@ -7,7 +7,7 @@ const BottomNav = () => {
     { to: '/roadmaps', icon: <Map size={24} />, label: 'Roadmaps' },
     { to: '/messages', icon: <MessageCircle size={24} />, label: 'Messages' },
     { to: '/explore', icon: <Compass size={24} />, label: 'Explore' },
-    { to: '/my-communities', icon: <Users size={24} />, label: 'Communities' },
+    { to: '/new-videos', icon: <Video size={24} />, label: 'Videos' },
   ];
 
   return (
