@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { isEncryptedMessage } from '@/lib/chatCrypto';
 
 export interface ConversationWithDetails {
   id: string;
@@ -153,7 +154,11 @@ export function useConversations() {
               }))
             : undefined,
           last_message: lastMsg
-            ? { ...lastMsg, sender_name: senderName }
+            ? {
+                ...lastMsg,
+                content: isEncryptedMessage(lastMsg.content) ? 'Encrypted message' : lastMsg.content,
+                sender_name: senderName,
+              }
             : undefined,
           unread_count: unread,
         });

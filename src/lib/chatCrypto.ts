@@ -128,9 +128,61 @@ export interface EncryptedMessage {
   ct: string;
 }
 
+export interface MessageKeyRecipient {
+  userId: string;
+  publicKey: JsonWebKey;
+}
+
+export async function encryptMessageForRecipients(
+  plaintext: string,
+  senderId: string,
+  senderPublicKeyJwk: JsonWebKey,
+  recipients: MessageKeyRecipient[]
+): Promise<string> {
+  const memberKeys = new Map<string, JsonWebKey>([[senderId, senderPublicKeyJwk]]);
+  recipients.forEach(({ userId, publicKey }) => memberKeys.set(userId, publicKey));
+  if (memberKeys.size < 2) throw new Error('At least one other chat member needs an encryption key');
+
+  const sessionKey = await crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    true,
+    ['encrypt', 'decrypt']
+  );
+  const rawSessionKey = await crypto.subtle.exportKey('raw', sessionKey);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    sessionKey,
+    new TextEncoder().encode(plaintext)
+  );
+
+  const wrappedKeys = await Promise.all(
+    [...memberKeys.entries()].map(async ([userId, publicKeyJwk]) => {
+      const publicKey = await crypto.subtle.importKey(
+        'jwk',
+        publicKeyJwk,
+        { name: 'RSA-OAEP', hash: 'SHA-256' },
+        false,
+        ['encrypt']
+      );
+      const wrapped = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, publicKey, rawSessionKey);
+      return [userId, arrayBufferToBase64(wrapped)] as const;
+    })
+  );
+
+  const envelope: EncryptedMessage = {
+    v: 1,
+    type: 'e2ee',
+    keys: Object.fromEntries(wrappedKeys),
+    iv: arrayBufferToBase64(iv.buffer),
+    ct: arrayBufferToBase64(ciphertext),
+  };
+
+  return JSON.stringify(envelope);
+}
+
 /**
- * Encrypt a plaintext message for sender and recipient.
- * Both can decrypt using their own private key.
+ * Backward-compatible helper for one-to-one messages.
  */
 export async function encryptMessage(
   plaintext: string,
@@ -139,44 +191,9 @@ export async function encryptMessage(
   senderId: string,
   recipientId: string
 ): Promise<string> {
-  // 1. Generate a random AES-256-GCM session key
-  const sessionKey = await crypto.subtle.generateKey(
-    { name: 'AES-GCM', length: 256 },
-    true,
-    ['encrypt', 'decrypt']
-  );
-  const rawSessionKey = await crypto.subtle.exportKey('raw', sessionKey);
-
-  // 2. Encrypt the message with the session key
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    sessionKey,
-    new TextEncoder().encode(plaintext)
-  );
-
-  // 3. Encrypt the session key with each user's RSA public key
-  const importRsaPublic = async (jwk: JsonWebKey) =>
-    crypto.subtle.importKey('jwk', jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
-
-  const senderRsaPub = await importRsaPublic(senderPublicKeyJwk);
-  const recipientRsaPub = await importRsaPublic(recipientPublicKeyJwk);
-
-  const encSenderKey = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, senderRsaPub, rawSessionKey);
-  const encRecipientKey = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, recipientRsaPub, rawSessionKey);
-
-  const envelope: EncryptedMessage = {
-    v: 1,
-    type: 'e2ee',
-    keys: {
-      [senderId]: arrayBufferToBase64(encSenderKey),
-      [recipientId]: arrayBufferToBase64(encRecipientKey),
-    },
-    iv: arrayBufferToBase64(iv.buffer),
-    ct: arrayBufferToBase64(ciphertext),
-  };
-
-  return JSON.stringify(envelope);
+  return encryptMessageForRecipients(plaintext, senderId, senderPublicKeyJwk, [
+    { userId: recipientId, publicKey: recipientPublicKeyJwk },
+  ]);
 }
 
 /**

@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-import { encryptMessage, decryptMessage, isEncryptedMessage } from '@/lib/chatCrypto';
+import { decryptMessage, encryptMessageForRecipients, isEncryptedMessage, MessageKeyRecipient } from '@/lib/chatCrypto';
+
+export interface MessageEncryptionOptions {
+  senderPublicKey: JsonWebKey;
+  senderId: string;
+  recipients: MessageKeyRecipient[];
+}
 
 export interface Message {
   id: string;
@@ -186,26 +192,22 @@ export function useMessages(conversationId: string | null, options?: UseMessages
     sharedPostId?: string,
     sharedResourceId?: string,
     replyToId?: string,
-    encryptionKeys?: {
-      senderPublicKey: JsonWebKey;
-      recipientPublicKey: JsonWebKey;
-      senderId: string;
-      recipientId: string;
-    }
+    encryptionKeys?: MessageEncryptionOptions
   ) => {
     if (!conversationId || !user) return;
     setIsSending(true);
     try {
       let finalContent = content;
 
-      // Encrypt if keys are provided and it's a text message
-      if (encryptionKeys && messageType === 'text') {
-        finalContent = await encryptMessage(
+      if (messageType === 'text') {
+        if (!encryptionKeys || encryptionKeys.senderId !== user.id) {
+          throw new Error('Chat encryption keys are not ready for every participant');
+        }
+        finalContent = await encryptMessageForRecipients(
           content,
-          encryptionKeys.senderPublicKey,
-          encryptionKeys.recipientPublicKey,
           encryptionKeys.senderId,
-          encryptionKeys.recipientId
+          encryptionKeys.senderPublicKey,
+          encryptionKeys.recipients
         );
       }
 
@@ -230,25 +232,19 @@ export function useMessages(conversationId: string | null, options?: UseMessages
   const editMessage = async (
     messageId: string,
     newContent: string,
-    encryptionKeys?: {
-      senderPublicKey: JsonWebKey;
-      recipientPublicKey: JsonWebKey;
-      senderId: string;
-      recipientId: string;
-    }
+    encryptionKeys?: MessageEncryptionOptions
   ) => {
     if (!user) return;
     try {
-      let finalContent = newContent;
-      if (encryptionKeys) {
-        finalContent = await encryptMessage(
-          newContent,
-          encryptionKeys.senderPublicKey,
-          encryptionKeys.recipientPublicKey,
-          encryptionKeys.senderId,
-          encryptionKeys.recipientId
-        );
+      if (!encryptionKeys || encryptionKeys.senderId !== user.id) {
+        throw new Error('Chat encryption keys are not ready for every participant');
       }
+      const finalContent = await encryptMessageForRecipients(
+          newContent,
+          encryptionKeys.senderId,
+          encryptionKeys.senderPublicKey,
+          encryptionKeys.recipients
+      );
 
       const { error } = await supabase
         .from('messages')

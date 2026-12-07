@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useMessages, Message } from '@/hooks/useMessages';
+import { useMessages, Message, MessageEncryptionOptions } from '@/hooks/useMessages';
 import { useAuth } from '@/hooks/useAuth';
 import { useChatEncryption } from '@/context/ChatEncryptionContext';
 import { useGroupChat, GroupInfo } from '@/hooks/useGroupChat';
@@ -63,6 +63,9 @@ function ChatContent() {
   // Fetch conversation info
   useEffect(() => {
     if (!conversationId || !user) return;
+    setAllMemberKeys(new Map());
+    setGroupInfo(null);
+    setRecipientPublicKey(null);
     (async () => {
       // First check if it's a group
       const { data: conv } = await supabase
@@ -89,6 +92,7 @@ function ChatContent() {
         }
       } else {
         setIsGroup(false);
+        setGroupInfo(null);
         // 1:1 conversation
         const { data: participants } = await supabase
           .from('conversation_participants')
@@ -118,25 +122,40 @@ function ChatContent() {
   }, [messages]);
 
   const getEncryptionKeys = () => {
+    if (!user || !publicKey) return undefined;
     if (isGroup) {
-      // For groups, we won't do E2EE for simplicity (multi-party encryption is complex)
-      // Messages are stored in plaintext but protected by RLS
-      return undefined;
+      if (!groupInfo || !groupInfo.members.some(member => member.user_id === user.id)) return undefined;
+      const recipients = groupInfo.members
+        .filter(member => member.user_id !== user.id)
+        .map(member => {
+          const memberKey = allMemberKeys.get(member.user_id);
+          return memberKey ? { userId: member.user_id, publicKey: memberKey } : null;
+        });
+      if (recipients.length === 0 || recipients.some(recipient => recipient === null)) return undefined;
+      return {
+        senderPublicKey: publicKey,
+        senderId: user.id,
+        recipients: recipients.filter((recipient): recipient is NonNullable<typeof recipient> => recipient !== null),
+      } satisfies MessageEncryptionOptions;
     }
-    if (!publicKey || !recipientPublicKey || !user || !otherUser) return undefined;
+    if (!recipientPublicKey || !otherUser) return undefined;
     return {
       senderPublicKey: publicKey,
-      recipientPublicKey: recipientPublicKey,
       senderId: user.id,
-      recipientId: otherUser.user_id,
-    };
+      recipients: [{ userId: otherUser.user_id, publicKey: recipientPublicKey }],
+    } satisfies MessageEncryptionOptions;
   };
 
   const handleSend = async () => {
     const text = input.trim();
     if (!text) return;
+    const encryptionKeys = getEncryptionKeys();
+    if (!encryptionKeys) {
+      toast.error('Set up chat encryption for every participant before sending messages.');
+      return;
+    }
     try {
-      await sendMessage(text, 'text', undefined, undefined, replyTo?.id, getEncryptionKeys());
+      await sendMessage(text, 'text', undefined, undefined, replyTo?.id, encryptionKeys);
       setInput('');
       setReplyTo(null);
     } catch {
@@ -146,8 +165,13 @@ function ChatContent() {
 
   const handleEdit = async () => {
     if (!editingId || !editText.trim()) return;
+    const encryptionKeys = getEncryptionKeys();
+    if (!encryptionKeys) {
+      toast.error('Set up chat encryption for every participant before editing messages.');
+      return;
+    }
     try {
-      await editMessage(editingId, editText.trim(), getEncryptionKeys());
+      await editMessage(editingId, editText.trim(), encryptionKeys);
       setEditingId(null);
       setEditText('');
       toast.success('Message edited');

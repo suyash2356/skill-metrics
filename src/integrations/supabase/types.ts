@@ -3855,6 +3855,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      contains_blocked_content: {
+        Args: { p_content: string }
+        Returns: boolean
+      }
       create_default_collections_for_existing_users: {
         Args: Record<PropertyKey, never>
         Returns: undefined
