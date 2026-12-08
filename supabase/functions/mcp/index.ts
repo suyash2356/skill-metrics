@@ -3,14 +3,14 @@
 // supabase function: mcp
 // Bundled from src/lib/mcp/index.ts by @lovable.dev/mcp-js.
 // src/lib/mcp/index.ts
-import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@1.0.0";
+import { auth, defineMcp } from "npm:@lovable.dev/mcp-js@3.6.2";
 
 // src/lib/mcp/tools/search-resources.ts
-import { defineTool } from "npm:@lovable.dev/mcp-js@1.0.0";
-import { z } from "npm:zod@^3.25.76";
+import { defineTool } from "npm:@lovable.dev/mcp-js@3.6.2";
+import { z } from "npm:zod@4.6.6";
 
 // src/lib/mcp/supabase.ts
-import { createClient } from "npm:@supabase/supabase-js@^2.57.4";
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 function runtimeEnv(name) {
   const runtime = globalThis;
   return runtime.Deno?.env?.get?.(name) ?? runtime.process?.env?.[name];
@@ -92,8 +92,8 @@ var search_resources_default = defineTool({
 });
 
 // src/lib/mcp/tools/list-domains.ts
-import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@1.0.0";
-import { z as z2 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool2 } from "npm:@lovable.dev/mcp-js@3.6.2";
+import { z as z2 } from "npm:zod@4.6.6";
 var list_domains_default = defineTool2({
   name: "list_domains",
   title: "List skill domains",
@@ -135,8 +135,8 @@ var list_domains_default = defineTool2({
 });
 
 // src/lib/mcp/tools/get-resource.ts
-import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@1.0.0";
-import { z as z3 } from "npm:zod@^3.25.76";
+import { defineTool as defineTool3 } from "npm:@lovable.dev/mcp-js@3.6.2";
+import { z as z3 } from "npm:zod@4.6.6";
 var get_resource_default = defineTool3({
   name: "get_resource",
   title: "Get resource details",
@@ -173,5 +173,5 @@ var mcp_default = defineMcp({
 });
 
 // lovable-mcp-supabase-entry.ts
-import { createSupabaseHandler } from "npm:@lovable.dev/mcp-js@1.0.0/stacks/supabase";
+import { createSupabaseHandler } from "npm:@lovable.dev/mcp-js@3.6.2/stacks/supabase";
 Deno.serve(createSupabaseHandler(mcp_default, { functionName: "mcp" }));
