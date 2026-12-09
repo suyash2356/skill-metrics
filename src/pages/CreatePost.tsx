@@ -141,7 +141,7 @@
      if (!validation.success) {
        toast({
          title: "Validation Error",
-         description: validation.error.errors[0].message,
+        description: validation.error.issues[0]?.message ?? "Please review the post details.",
          variant: "destructive",
        });
        return;
