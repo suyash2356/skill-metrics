@@ -31,23 +31,28 @@
           "properties": {
             "query": {
               "description": "Free-text search over title and description.",
-              "type": "string"
+              "type": "string",
+              "maxLength": 120
             },
             "domain": {
               "description": "Domain name, e.g. 'Machine Learning'.",
-              "type": "string"
+              "type": "string",
+              "maxLength": 120
             },
             "subdomain": {
               "description": "Subdomain name.",
-              "type": "string"
+              "type": "string",
+              "maxLength": 120
             },
             "category": {
               "description": "Resource category, e.g. 'Course', 'Video', 'Certification'.",
-              "type": "string"
+              "type": "string",
+              "maxLength": 120
             },
             "difficulty": {
               "description": "Difficulty level, e.g. 'Beginner', 'Intermediate', 'Advanced'.",
-              "type": "string"
+              "type": "string",
+              "maxLength": 120
             },
             "limit": {
               "description": "Max results (default 10).",
