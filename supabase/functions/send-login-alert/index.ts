@@ -59,8 +59,6 @@ const handler = async (req: Request): Promise<Response> => {
 
     const { deviceInfo, country, timestamp }: LoginAlertRequest = await req.json();
 
-    console.log("Login alert request for authenticated user:", userEmail);
-    
     // Get RESEND_API_KEY from environment
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
     if (!resendApiKey) {

@@ -19,26 +19,6 @@ export const usePostInteractions = () => {
     }
   }, [user]);
 
-  const sendCommentNotification = useCallback(async (
-    postId: string,
-    postOwnerId: string,
-    postTitle: string,
-    commentText: string
-  ) => {
-    if (!user?.id || user.id === postOwnerId) return;
-
-    try {
-      await supabase.rpc('send_comment_notification', {
-        p_post_id: postId,
-        p_post_owner_id: postOwnerId,
-        p_post_title: postTitle,
-        p_comment_text: commentText
-      });
-    } catch (error) {
-      console.error('Error sending comment notification:', error);
-    }
-  }, [user]);
-
   const sendFollowNotification = useCallback(async (followedUserId: string) => {
     if (!user?.id || user.id === followedUserId) return;
 
@@ -77,7 +57,6 @@ export const usePostInteractions = () => {
 
   return {
     sendLikeNotification,
-    sendCommentNotification,
     sendFollowNotification,
     sendFollowRequestNotification,
     sendFollowAcceptedNotification

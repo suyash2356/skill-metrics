@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.apply_event_to_resource_stats() FROM PUBLIC, anon, authenticated;

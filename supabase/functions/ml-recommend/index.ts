@@ -39,6 +39,16 @@ interface ResourceRow {
   created_at: string | null;
 }
 
+function sanitizeSearchTerm(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{N}\s+#'-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+}
+
 function zscore(values: number[]): Map<number, number> {
   const m = new Map<number, number>();
   if (!values.length) return m;
@@ -70,10 +80,14 @@ Deno.serve(async (req: Request) => {
     const { data: { user }, error: userErr } = await supabase.auth.getUser(token);
     if (userErr || !user) throw new Error("Invalid user");
 
-    const body: ReqBody = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    const domain = body.domain ?? null;
+    const rawBody: unknown = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const body: ReqBody =
+      rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? rawBody as ReqBody
+        : {};
+    const domain = sanitizeSearchTerm(body.domain) || null;
     const surface = body.surface ?? "home";
-    const query = (body.query ?? "").trim().toLowerCase();
+    const query = sanitizeSearchTerm(body.query).toLowerCase();
     const limit = Math.min(Math.max(body.limit ?? 12, 1), 50);
     const resourceType = (body.resource_type ?? "").trim().toLowerCase() || null;
     const resourceTypes: string[] | null = Array.isArray((body as any).resource_types) && (body as any).resource_types.length
@@ -192,7 +206,7 @@ Deno.serve(async (req: Request) => {
 
     if (userDomain) {
       q = q.or(
-        `domain.ilike.%${userDomain}%,category.ilike.%${userDomain}%`,
+        `domain.ilike.%${sanitizeSearchTerm(userDomain)}%,category.ilike.%${sanitizeSearchTerm(userDomain)}%`,
       );
     }
     if (resourceTypes && resourceTypes.length) {
@@ -201,7 +215,9 @@ Deno.serve(async (req: Request) => {
       q = q.ilike("resource_type", resourceType);
     }
     if (query) {
-      q = q.or(`title.ilike.%${query}%,description.ilike.%${query}%`);
+      q = q.or(
+        `title.ilike.%${sanitizeSearchTerm(query)}%,description.ilike.%${sanitizeSearchTerm(query)}%`,
+      );
     }
 
     const { data: rawResources, error: resErr } = await q;
